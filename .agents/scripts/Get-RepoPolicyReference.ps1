@@ -27,16 +27,8 @@ if (![uri]::TryCreate($value, [UriKind]::Absolute, [ref]$uri) -or
     throw 'Unsupported fetch remote format.'
 }
 $repoPath = $uri.AbsolutePath.Trim('/').ToLowerInvariant() -replace '\.git$',''
-switch ($uri.DnsSafeHost.ToLowerInvariant()) {
-    'github.com' {
-        if ($repoPath -notmatch '^[\w.-]+/[\w.-]+$' -or $repoPath.StartsWith('heritage-tech/')) { throw 'GitHub repository outside the permitted lookup scope.' }
-    }
-    'gitlab.com' {
-        if ($repoPath -notmatch '^tierpoint/prodtech/hybrid-cloud/(?:[\w.-]+/)*[\w.-]+$') { throw 'GitLab namespace outside the permitted lookup scope.' }
-    }
-    'dev.azure.com' {
-        if ($repoPath -ne 'hybridcloudsolutions/platform%20engineering/_git/platform%20engineering') { throw 'Unregistered Azure Repos location.' }
-    }
-    default { throw 'Unsupported Git provider.' }
+if ($uri.DnsSafeHost -ine 'github.com' -or
+    $repoPath -notmatch '^[\w.-]+/[\w.-]+$' -or $repoPath.StartsWith('heritage-tech/')) {
+    throw 'GitHub repository outside the permitted lookup scope.'
 }
-'https://' + $uri.DnsSafeHost.ToLowerInvariant() + '/' + $repoPath
+'https://github.com/' + $repoPath
