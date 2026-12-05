@@ -1,0 +1,5 @@
+{
+  "mcpServers": {
+    "hcs-governance": { "httpUrl": "https://mcp.hybridsolutions.cloud/mcp" }
+  }
+}
