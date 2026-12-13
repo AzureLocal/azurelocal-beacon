@@ -77,6 +77,26 @@
     the infrastructure file holds. Needs the powershell-yaml module on the build host. The Azure subscription,
     tenant and resource group are not written into the image.
 
+.PARAMETER Unattended
+    Bake an unattended run into the image (config\unattended.json). At boot Beacon needs no console: it finds its own
+    entry in the nodes list of -InfrastructureFile (by management MAC address, else serial number), applies that
+    static address, runs -UnattendedCategories, exports the results to -UnattendedExportTarget and only then shuts
+    down or reboots (-UnattendedFinalAction). Requires -InfrastructureFile and -UnattendedExportTarget. No credentials
+    are baked in: use a USB drive letter, an SMB share that accepts the node without credentials, or an https URL.
+    Without -Unattended the interactive menu stays the default.
+
+.PARAMETER UnattendedCategories
+    Categories to run unattended. Default 1,2,4,5. Category 6 (Arc readiness) needs an interactive sign-in and is refused.
+
+.PARAMETER UnattendedExportTarget
+    Where the results go: a drive letter (E), a UNC share (\\server\share) or an https URL.
+
+.PARAMETER UnattendedFinalAction
+    Shutdown (default), Reboot or None, performed only after a successful export.
+
+.PARAMETER UnattendedRedact
+    Redact identifying values before the export.
+
 .PARAMETER BuildUSB
     If set, also writes the image to a USB drive after ISO creation.
     Requires -UsbDriveLetter.
@@ -148,6 +168,22 @@ param(
 
     [Parameter(Mandatory = $false)]
     [string]$InfrastructureFile = '',
+
+    [Parameter(Mandatory = $false)]
+    [switch]$Unattended,
+
+    [Parameter(Mandatory = $false)]
+    [string[]]$UnattendedCategories = @('1', '2', '4', '5'),
+
+    [Parameter(Mandatory = $false)]
+    [string]$UnattendedExportTarget = '',
+
+    [Parameter(Mandatory = $false)]
+    [ValidateSet('Shutdown', 'Reboot', 'None')]
+    [string]$UnattendedFinalAction = 'Shutdown',
+
+    [Parameter(Mandatory = $false)]
+    [switch]$UnattendedRedact,
 
     [Parameter(Mandatory = $false)]
     [string]$ModulesPath = (Join-Path $PSScriptRoot '..\tools\modules'),
@@ -564,6 +600,20 @@ if ($MyInvocation.InvocationName -eq '.') { return }
 Write-Step "=== AzL Beacon $script:BeaconVersion -- WinPE Image Build ===" -Level Info
 
 # --- Pre-flight ---
+# Unattended settings are built first so a bad node list or target fails before anything is mounted.
+$unattendedConfig = $null
+if ($Unattended) {
+    if (-not $InfrastructureFile) { throw '-Unattended needs -InfrastructureFile (the nodes list gives each node its static address).' }
+    if (-not $UnattendedExportTarget) { throw '-Unattended needs -UnattendedExportTarget (a drive letter, a UNC share or an https URL).' }
+    if (-not (Test-Path -LiteralPath $InfrastructureFile -PathType Leaf)) { throw "InfrastructureFile '$InfrastructureFile' not found." }
+    . (Join-Path $PSScriptRoot 'lib\Beacon.Common.ps1')
+    . (Join-Path $PSScriptRoot 'lib\Beacon.Infrastructure.ps1')
+    . (Join-Path $PSScriptRoot 'lib\Beacon.Results.ps1')
+    . (Join-Path $PSScriptRoot 'lib\Beacon.Unattended.ps1')
+    $unattendedConfig = New-BeaconUnattendedConfig -Infrastructure (Import-BeaconInfrastructureFile -Path $InfrastructureFile) `
+        -Categories $UnattendedCategories -ExportTarget $UnattendedExportTarget -FinalAction $UnattendedFinalAction -Redact:$UnattendedRedact
+    Write-Step "Unattended mode: categories $($unattendedConfig.categories -join ','), $($unattendedConfig.nodes.Count) node(s), export to $($unattendedConfig.exportTarget), then $($unattendedConfig.finalAction)."
+}
 if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole(
         [Security.Principal.WindowsBuiltInRole]::Administrator)) {
     throw 'This script must run as Administrator (DISM mount requires elevation).'
@@ -772,6 +822,13 @@ try {
             elseif (-not (Test-Path $cfgJson) -and (Test-Path $cfgExamp)) {
                 Copy-Item -Path $cfgExamp -Destination $cfgJson -Force
                 Write-Step 'Seeded validation-config.json from example (no engagement config provided).' -Level Warning
+            }
+            $unattendedJson = Join-Path $configDest 'unattended.json'
+            if ($unattendedConfig) {
+                $unattendedConfig | ConvertTo-Json -Depth 6 | Set-Content -Path $unattendedJson -Encoding UTF8
+                Write-Step 'unattended.json written: the image runs without a console.' -Level Success
+            } elseif (Test-Path $unattendedJson) {
+                Remove-Item -LiteralPath $unattendedJson -Force   # a stale copy from the source config folder must not switch the menu off
             }
             if ($Brand -and (Test-Path $cfgJson)) {
                 $cfgObj = Get-Content $cfgJson -Raw | ConvertFrom-Json

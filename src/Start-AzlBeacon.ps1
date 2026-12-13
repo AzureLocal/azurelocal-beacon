@@ -28,6 +28,15 @@
 .PARAMETER SkipNetworkBootstrap
     Skip the DHCP/static address bootstrap.
 
+.PARAMETER Interactive
+    Show the menu even when the image carries config\unattended.json (unattended mode).
+
+.PARAMETER UnattendedConfigPath
+    Path of the unattended settings. Default: config\unattended.json next to this script. When the file exists
+    (the image was built with Build-WinPEImage.ps1 -Unattended) Beacon runs without a console: it applies the
+    node's static address from the nodes list, runs the baked categories, exports the results and only then shuts
+    down or reboots. Without the file the menu is the default.
+
 .NOTES
     Version: see src/lib/Beacon.Version.ps1
 #>
@@ -35,7 +44,13 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $false)]
-    [switch]$SkipNetworkBootstrap
+    [switch]$SkipNetworkBootstrap,
+
+    [Parameter(Mandatory = $false)]
+    [switch]$Interactive,
+
+    [Parameter(Mandatory = $false)]
+    [string]$UnattendedConfigPath = ''
 )
 
 Set-StrictMode -Version Latest
@@ -45,6 +60,8 @@ $script:ScriptRoot = $PSScriptRoot
 . (Join-Path $script:ScriptRoot 'lib\Beacon.Version.ps1')
 . (Join-Path $script:ScriptRoot 'lib\Beacon.Common.ps1')
 . (Join-Path $script:ScriptRoot 'lib\Beacon.Results.ps1')
+. (Join-Path $script:ScriptRoot 'lib\Beacon.Infrastructure.ps1')
+. (Join-Path $script:ScriptRoot 'lib\Beacon.Unattended.ps1')
 
 $script:BootstrapScript = Join-Path $script:ScriptRoot 'Start-NetworkBootstrap.ps1'
 $script:ValidationScript = Join-Path $script:ScriptRoot 'Start-AzlValidation.ps1'
@@ -562,8 +579,137 @@ function Start-BeaconMenuLoop {
 
 #endregion
 
+#region ---- unattended mode ----
+
+function Get-UnattendedConfigFile {
+    <# The unattended settings file when it exists, else ''. Pure apart from the file check. #>
+    param([string]$Path = '')
+    if (-not $Path) { $Path = Join-Path $script:ScriptRoot 'config\unattended.json' }
+    if (Test-Path -LiteralPath $Path -PathType Leaf) { return $Path }
+    return ''
+}
+
+function Get-LocalMacAddresses {
+    $macs = @()
+    try {
+        $macs = @(Get-CimInstance Win32_NetworkAdapter -ErrorAction Stop | Where-Object { $_.MACAddress } | ForEach-Object { $_.MACAddress })
+    } catch { Write-Verbose "MAC query failed: $($_.Exception.Message)" }
+    return $macs
+}
+
+function Get-AdapterNameByMac {
+    param([string]$Mac)
+    $want = ConvertTo-BeaconMacAddress $Mac
+    if (-not $want) { return '' }
+    try {
+        $a = Get-CimInstance Win32_NetworkAdapter -ErrorAction Stop |
+            Where-Object { $_.MACAddress -and (ConvertTo-BeaconMacAddress $_.MACAddress) -eq $want -and $_.NetConnectionID } | Select-Object -First 1
+        if ($a) { return "$($a.NetConnectionID)" }
+    } catch { Write-Verbose "adapter lookup failed: $($_.Exception.Message)" }
+    return ''
+}
+
+function Invoke-UnattendedNetwork {
+    <# Applies the matched node's static address (no prompts). Returns the network state hashtable. #>
+    param($Config, [hashtable]$Status)
+    $serial = (Get-BeaconNodeIdentity).serialNumber
+    $match = Select-BeaconUnattendedNode -Config $Config -MacAddresses (Get-LocalMacAddresses) -SerialNumber $serial
+    $bootArgs = @{ NonInteractive = $true }
+    if ($match) {
+        $Status.matchedNode = $match.Node.name
+        $Status.matchedBy = $match.MatchedBy
+        Write-BeaconLine "  Unattended: this node is $($match.Node.name) (matched by $($match.MatchedBy)); static address $($match.Node.ipAddress)." -Color Cyan
+        $bootArgs.StaticIp = $match.Node.ipAddress
+        $bootArgs.SubnetMask = $Config.subnetMask
+        $bootArgs.Gateway = $Config.gateway
+        $bootArgs.Dns = (@($Config.dnsServers) | Select-Object -First 1)
+        $nic = Get-AdapterNameByMac -Mac $match.Node.macAddress
+        if ($nic) { $bootArgs.AdapterName = $nic }
+    } else {
+        $Status.matchedNode = ''
+        $Status.matchedBy = ''
+        Write-BeaconLine '  [WARN] Unattended: no node in the list matches this machine (MAC or serial); using DHCP only.' -Color Yellow
+    }
+    $state = & $script:BootstrapScript @bootArgs
+    if ($null -eq $state -or $state -isnot [hashtable]) { return (Get-EmptyNetworkState) }
+    return $state
+}
+
+function Invoke-UnattendedRun {
+    <# The whole unattended session: network, checks, export, then the final action. Returns the status object. #>
+    param([Parameter(Mandatory)] $Config)
+    $status = @{ startedUtc = [DateTime]::UtcNow.ToString('o'); matchedNode = ''; matchedBy = ''; categories = @($Config.categories); networkConfigured = $false; resultFile = ''; exportOk = $false; exportDetail = ''; finalAction = 'None' }
+    Write-BeaconHeader 'Unattended run'
+    Write-BeaconLine "  Categories: $(@($Config.categories) -join ',')   Export: $($Config.exportTarget)   Then: $($Config.finalAction)" -Color White
+
+    $net = Get-EmptyNetworkState
+    if (-not $SkipNetworkBootstrap -and (Test-Path $script:BootstrapScript)) { $net = Invoke-UnattendedNetwork -Config $Config -Status $status }
+    $status.networkConfigured = [bool]$net.Configured
+    if ($net.Configured) {
+        if ($net.GatewayIp) { Write-ValidationConfigOverrides -Overrides @{ managementGateway = $net.GatewayIp } }
+    } else {
+        Write-BeaconLine '  [WARN] No network address; the checks run and will report it, and the export is attempted.' -Color Yellow
+    }
+
+    Invoke-ValidationEngine -Categories @($Config.categories) | Out-Host
+
+    $latest = Get-LatestResultFile
+    if (-not $latest) {
+        $status.exportDetail = "no results found in $script:ResultsDir"
+    } else {
+        $status.resultFile = $latest.Name
+        $files = @{ Json = $latest.FullName; Log = [IO.Path]::ChangeExtension($latest.FullName, '.log'); Html = [IO.Path]::ChangeExtension($latest.FullName, '.html') }
+        if ($Config.redact) {
+            $doc = Get-Content $latest.FullName -Raw | ConvertFrom-Json
+            $cfg = $null
+            if (Test-Path $script:ConfigFile) { $cfg = Get-Content $script:ConfigFile -Raw | ConvertFrom-Json }
+            $red = Invoke-BeaconRedaction -Document $doc -Map (Get-RedactionMap -Config $cfg -Node $doc.node)
+            $files = Save-BeaconResults -Document $red -Directory $script:ResultsDir -Suffix '-redacted'
+        }
+        $r = Invoke-BeaconUnattendedExport -Files $files -Target $Config.exportTarget
+        $status.exportOk = [bool]$r.Ok
+        $status.exportDetail = "$($r.Kind): $($r.Detail)"
+    }
+    $status.finalAction = Get-BeaconUnattendedFinalAction -FinalAction $Config.finalAction -ExportOk $status.exportOk
+    $status.finishedUtc = [DateTime]::UtcNow.ToString('o')
+    try {
+        if (-not (Test-Path $script:ResultsDir)) { New-Item -ItemType Directory -Path $script:ResultsDir -Force | Out-Null }
+        $status | ConvertTo-Json -Depth 4 | Set-Content -Path (Join-Path $script:ResultsDir 'unattended-status.json') -Encoding UTF8
+    } catch { Write-Verbose "status file not written: $($_.Exception.Message)" }
+    return $status
+}
+
+#endregion
+
 # Dot-sourcing (Pester) loads the functions only.
 if ($MyInvocation.InvocationName -eq '.') { return }
+
+$unattendedFile = ''
+if (-not $Interactive) { $unattendedFile = Get-UnattendedConfigFile -Path $UnattendedConfigPath }
+if ($unattendedFile) {
+    Show-Banner
+    $unattendedConfig = Get-Content -LiteralPath $unattendedFile -Raw | ConvertFrom-Json
+    $result = Invoke-UnattendedRun -Config $unattendedConfig
+    if ($result.exportOk) {
+        Write-BeaconLine "  Results exported ($($result.exportDetail))." -Color Green
+    } else {
+        Write-BeaconLine "  [FAIL] Results were NOT exported: $($result.exportDetail)" -Color Red
+        Write-BeaconLine "  The node stays up. Results are in $script:ResultsDir\ ; copy them off (menu option 8) before rebooting." -Color Red
+    }
+    if ($result.finalAction -eq 'Shutdown') {
+        Write-BeaconLine '  Shutting down in 10 seconds.' -Color Cyan
+        Start-Sleep -Seconds 10
+        & wpeutil.exe shutdown
+    } elseif ($result.finalAction -eq 'Reboot') {
+        Write-BeaconLine '  Rebooting in 10 seconds (detach the virtual media first if the node would boot it again).' -Color Cyan
+        Start-Sleep -Seconds 10
+        & wpeutil.exe reboot
+    } elseif (-not $result.exportOk) {
+        Write-BeaconLine '  Starting the interactive menu so the results can be exported by hand.' -Color Yellow
+        Start-BeaconMenuLoop -NetworkState (Get-EmptyNetworkState)
+    }
+    return
+}
 
 Show-Banner
 $networkState = Get-EmptyNetworkState
