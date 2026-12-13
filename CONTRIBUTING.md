@@ -37,7 +37,7 @@ Invoke-ScriptAnalyzer -Path .\scripts -Recurse -Settings .\PSScriptAnalyzerSetti
 
 ## Config files
 
-- `src/config/validation-config.json` is per-engagement and **gitignored**. Never commit it.
+- `src/config/validation-config.json` and `src/config/unattended.json` (written by `Build-WinPEImage.ps1 -Unattended`) are per-engagement and **gitignored**. Never commit them.
 - `src/config/validation-config.example.json` is the template (example values only). Keep it current.
 - `src/config/endpoints.json` is generated: run `src/Convert-EndpointsToJson.ps1 -Refresh -Strict -Force`; never edit it by hand.
 

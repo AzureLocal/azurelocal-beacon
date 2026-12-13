@@ -4,7 +4,7 @@
 
 | Version | Supported |
 |---|---|
-| v1.0.x | ✅ |
+| 1.3.x (latest release) | ✅ |
 | pre-release | ⚠️ Best effort |
 
 ## Reporting a vulnerability
@@ -20,7 +20,7 @@ We aim to acknowledge reports within **2 business days** and provide a resolutio
 - WinPE image build scripts
 - Endpoint sweep logic and endpoints.json
 - NIC driver injection
-- Validation configuration handling
+- Validation configuration handling (`validation-config.json`, and `unattended.json` when an unattended image is built)
 
 ## Out of scope
 
