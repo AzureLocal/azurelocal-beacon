@@ -6,7 +6,7 @@
 2. Map `azl-beacon-<version>-<date>.iso` as CD/DVD.
 3. Set a one-time boot to **Virtual CD/DVD** (UEFI).
 4. Power on or reboot the node.
-5. The Beacon menu appears in about 30 to 60 seconds.
+5. WinPE loads and the Beacon menu appears (the 30 to 60 seconds this is expected to take is an estimate: no image has been booted yet).
 
 ## Boot from USB
 

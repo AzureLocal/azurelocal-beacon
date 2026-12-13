@@ -7,7 +7,7 @@ You build the ISO once on a Windows machine with the ADK, then boot it on each n
 | Requirement | Details |
 |---|---|
 | **OS** | Windows 11 or Windows Server 2022/2025 |
-| **Windows ADK** | `winget install Microsoft.WindowsADK` (tested line: 10.1.26100.x) |
+| **Windows ADK** | `winget install Microsoft.WindowsADK` (expected line: 10.1.26100.x; the build warns on any other version) |
 | **WinPE Add-on** | `winget install Microsoft.ADKPEAddon` (same version as the ADK) |
 | **PowerShell** | 7.4+ for the build script |
 | **Elevation** | Administrator (DISM requires it) |

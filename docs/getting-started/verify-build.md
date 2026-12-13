@@ -1,6 +1,10 @@
 # Build and first-boot verification
 
-This is the procedure to build the Beacon ISO for the first time and prove that it boots and works.
+This is the procedure to build the Beacon ISO for the first time and to check that it boots and works.
+
+> [!WARNING]
+> **Not yet done.** The Beacon ISO has not been built and booted (platform item azurelocal-beacon#5), so every "expected" value, screen and timing on this page is
+> derived from reading the scripts, not observed. Where a real run differs, the run wins: fix this page and record the result in section 7.
 Nothing in the repository can do this for you: the build needs the Windows ADK, an elevated DISM
 session and a place to boot. Everything else (scripts, endpoint data, results format, menu logic) is
 covered by the automated tests; this page covers what those tests cannot.
@@ -82,7 +86,7 @@ What you should see, in order:
 1. `ADK 10.1.26100.x matches expected 10.1.26100.*` (or the warning described above).
 2. `Downloaded and SHA256-verified: ...PowerShell-7.x.y-win-x64.zip`. A hash mismatch or a release without a published hash **stops the build**, which is intended.
 3. Steps 1 to 11: workspace, `copype`, DISM mount, driver injection (5 INF files from `drivers\dell-ax`), six optional components, PowerShell 7, module, scripts, `lib`, config, `startnet.cmd`, `build-manifest.json`, scratch space, unmount and commit.
-4. Step 12: `ISO created: D:\beacon-out\azl-beacon-1.1.0-<yyyyMMdd>.iso` and `Build manifest: ...build-manifest.json`.
+4. Step 12: `ISO created: D:\beacon-out\azl-beacon-<version>-<yyyyMMdd>.iso` and `Build manifest: ...build-manifest.json`.
 
 Typical duration 5 to 15 minutes. If the build fails after the mount step the script discards the mount; if a
 mount is left behind anyway run `dism /Cleanup-Mountpoints` and delete the workspace.
@@ -92,7 +96,7 @@ Check the artefacts:
 ```powershell
 Get-Item D:\beacon-out\azl-beacon-*.iso | Select-Object Name, Length      # roughly 500 MB to 700 MB
 $m = Get-Content D:\beacon-out\azl-beacon-*.build-manifest.json -Raw | ConvertFrom-Json
-$m.tool.version                    # 1.1.0
+$m.tool.version                    # the version in src/lib/Beacon.Version.ps1
 $m.adk                             # versions of the ADK and add-on, matchesExpected
 $m.powershell7                     # version, sha256, verified = True, source
 $m.environmentChecker.version      # 10.2605.0.2006
@@ -126,7 +130,7 @@ Notes:
 | Time | Screen |
 |---|---|
 | 0:00 | Windows PE logo, then a black console. `wpeinit` runs (a few seconds). |
-| 0:10 | `AzL Beacon v1.1.0`, `Azure Local Pre-Deployment Validation`, and your `-Brand` line if you set one. |
+| 0:10 | `AzL Beacon v<version>`, `Azure Local Pre-Deployment Validation`, and your `-Brand` line if you set one. |
 | 0:15 | `Launching AzL Beacon (interactive menu)...` If `X:\Tools\PowerShell7\pwsh.exe` fails you see `Falling back to Windows PowerShell 5.1...`: that is acceptable and must be recorded. |
 | 0:20 | ASCII BEACON banner, `Initializing network bootstrap...`, a 15 second wait for DHCP, then `[OK] DHCP acquired: <address>` plus gateway and DNS lines. Verification lines for gateway, DNS and `login.microsoftonline.com:443` end with `[OK]`. |
 | 0:40 | The **Validation Menu** with options 0 to 9 and `Network Status` showing IP, NIC, GW, DNS, HTTPS. |
@@ -157,7 +161,7 @@ Delete the VM afterwards: `Stop-VM $name -TurnOff; Remove-VM $name -Force`.
 
 ## 5. Boot test B: a bare node
 
-1. Virtual media: mount `azl-beacon-1.1.0-<date>.iso` in the BMC (Dell iDRAC: *Virtual Console > Virtual Media > Connect > Map CD/DVD*). USB: `.\src\Build-WinPEImage.ps1 -BuildUSB -UsbDriveLetter F` (**the drive is erased**) or write the ISO with a UEFI-capable tool.
+1. Virtual media: mount `azl-beacon-<version>-<date>.iso` in the BMC (Dell iDRAC: *Virtual Console > Virtual Media > Connect > Map CD/DVD*). USB: `.\src\Build-WinPEImage.ps1 -BuildUSB -UsbDriveLetter F` (**the drive is erased**) or write the ISO with a UEFI-capable tool.
 2. One-time boot to *Virtual CD/DVD* or the USB device (UEFI).
 3. After boot, check the network status block in the menu. If no address was acquired the NIC driver for that model is probably missing: open menu **7** and run
    `ipconfig /all` and `pnputil /enum-devices /problem`. Capture the hardware IDs of the adapters without a driver; they go into the driver set (see [drivers](../drivers/dell-ax.md#other-oems)).
@@ -165,6 +169,19 @@ Delete the VM afterwards: `Stop-VM $name -TurnOff; Remove-VM $name -Force`.
 5. Run menu **1** or **2** with the real domain controller, DNS and Key Vault values, then menu **8** to copy the results off. The RAM drive is lost on reboot.
 
 Pass criteria for the node: image boots, at least one NIC gets an address, the menu runs the chosen path to the end, results are exported and the JSON validates against the schema.
+
+## 5b. Boot test C: unattended image (optional)
+
+Only needed if you will use the [unattended image](build.md#unattended-image). Build one from a test `infrastructure.yml` whose `nodes[]` entry carries the
+MAC address (or serial number) of the test VM or node, with an export target you can read afterwards (a USB drive letter or a share the node can reach without credentials):
+
+```powershell
+.\src\Build-WinPEImage.ps1 -InfrastructureFile D:\azl\infrastructure.yml -Unattended -UnattendedExportTarget E -UnattendedFinalAction None
+```
+
+Boot it and record: the node matched its own entry (`matchedNode` and `matchedBy` in `X:\results\unattended-status.json`), the static address was applied
+without a prompt, the baked categories ran, the export reached the target, and the final action happened only after a successful export. Also force a failed export
+(an unreachable target) and confirm the node stays up at the menu instead of shutting down. This image holds site data: do not publish it.
 
 ## 6. If something does not work
 
@@ -209,6 +226,9 @@ Copy this block into a new file `docs/verification/first-boot-<yyyymmdd>.md` (cr
 - [ ] static address entry worked (if used)
 - [ ] menu path run (1/2/3/4) and verdict:
 - [ ] results exported and validated
+## Unattended image, optional
+- [ ] node matched by MAC / serial, static address applied, export reached the target, final action after export:
+- [ ] failed export left the node up at the menu:
 ## Problems found (and issue links)
 ```
 

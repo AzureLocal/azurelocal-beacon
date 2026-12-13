@@ -1,17 +1,18 @@
 # Walkthrough: boot the ISO, run the sweep, read the results
 
 A short end to end run on a bare node. All names, addresses and values below are examples
-(`contoso.com`, `192.0.2.0/24`). Sample output is abridged; a complete example results file is in
+(`contoso.com`, `192.0.2.0/24`). The output is an illustration assembled from the scripts' output formats, abridged, **not a capture from a booted image**
+(the ISO has not yet been built and booted, see [Build and first-boot verification](verify-build.md)); a complete example results file is in
 [`examples/sample-results.json`](https://github.com/AzureLocal/azurelocal-beacon/blob/main/examples/sample-results.json)
 with its [HTML report](https://github.com/AzureLocal/azurelocal-beacon/blob/main/examples/sample-report.html).
 
 ## 1. Boot
 
-Mount the ISO as virtual media (or boot the USB stick) and do a one-time boot from it. After about 20 seconds:
+Mount the ISO as virtual media (or boot the USB stick) and do a one-time boot from it. Once WinPE is up you should see:
 
 ```text
 ============================================================
-  AzL Beacon v1.1.0
+  AzL Beacon v1.3.0
   Azure Local Pre-Deployment Validation
 ============================================================
 

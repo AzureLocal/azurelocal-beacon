@@ -1,7 +1,7 @@
 # Overview
 
 AzL Beacon is a WinPE bootable diagnostic image that validates Azure Local deployment readiness before any operating system is installed
-on the target nodes. It targets Azure Local 12.2611 (latest; 12.2611.1004.9, OS build 26100.33822). The endpoint snapshots were fetched for 12.2609 and kept unchanged: the 2611 release notes add no endpoint. The bundled Environment Checker is 10.2605.0.2006.
+on the target nodes. The ISO has not yet been built and booted (platform item azurelocal-beacon#5), so this describes the intended behaviour of the scripts, not a verified run. It targets Azure Local 12.2611 (latest; 12.2611.1004.9, OS build 26100.33822). The endpoint snapshots were fetched for 12.2609 and kept unchanged: the 2611 release notes add no endpoint. The bundled Environment Checker is 10.2605.0.2006.
 
 ## How it works
 
@@ -10,6 +10,8 @@ on the target nodes. It targets Azure Local 12.2611 (latest; 12.2611.1004.9, OS 
 3. A menu offers the validation paths: Active Directory, Local Identity, Networking and Firewall, full sweep, Arc readiness.
 4. Checks run, results are saved to `X:\results\` as JSON, log and HTML, and a PASS/FAIL verdict is shown.
 5. Export the results (USB, SMB share or HTTPS) before rebooting.
+
+With no one at the console, build the image with `-Unattended` instead: it picks the node's own static address from the baked nodes list, runs the baked categories, exports the results and only then shuts down or reboots ([Boot and run](boot.md#unattended-run-no-console)).
 
 ## Why use it
 
