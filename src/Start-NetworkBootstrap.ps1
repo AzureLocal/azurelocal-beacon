@@ -19,6 +19,13 @@
     Number of seconds to wait for a DHCP lease before prompting for static IP.
     Default: 15.
 
+.PARAMETER StaticIp
+    Unattended mode: apply this address (with -SubnetMask, -Gateway, -Dns and -AdapterName) instead of waiting for DHCP.
+    Start-AzlBeacon.ps1 passes the node's address from the baked unattended.json.
+
+.PARAMETER NonInteractive
+    Never prompt. With no DHCP lease and no -StaticIp the bootstrap reports the network as not configured and returns.
+
 .PARAMETER SkipVerification
     If set, skip the post-config gateway/DNS/HTTPS verification step. Useful for
     air-gapped test scenarios where the verification targets are not reachable.
@@ -54,7 +61,25 @@ param(
     [int]$DhcpWaitSeconds = 15,
 
     [Parameter(Mandatory = $false)]
-    [switch]$SkipVerification
+    [switch]$SkipVerification,
+
+    [Parameter(Mandatory = $false)]
+    [string]$StaticIp = '',
+
+    [Parameter(Mandatory = $false)]
+    [string]$SubnetMask = '255.255.255.0',
+
+    [Parameter(Mandatory = $false)]
+    [string]$Gateway = '',
+
+    [Parameter(Mandatory = $false)]
+    [string]$Dns = '',
+
+    [Parameter(Mandatory = $false)]
+    [string]$AdapterName = '',
+
+    [Parameter(Mandatory = $false)]
+    [switch]$NonInteractive
 )
 
 Set-StrictMode -Version Latest
@@ -247,12 +272,13 @@ Write-BootLine '------------------------------------------------------------' -C
 
 # Step 1: Wait for DHCP
 if ($DhcpWaitSeconds -gt 0) {
-    Write-BootLine "  Waiting ${DhcpWaitSeconds}s for NIC driver init and DHCP lease..." -Color White
+    Write-BootLine "  Waiting ${DhcpWaitSeconds}s for NIC driver init (and a DHCP lease unless a static address is given)..." -Color White
     & ping -n ($DhcpWaitSeconds + 1) 127.0.0.1 | Out-Null
 }
 
 # Step 2: Check for routable IP
-$detectedIp = Get-RoutableIPv4
+$detectedIp = ''
+if (-not $StaticIp) { $detectedIp = Get-RoutableIPv4 }
 if ($detectedIp) {
     $state.IpAddress    = $detectedIp
     $state.Configured   = $true
@@ -264,19 +290,26 @@ if ($detectedIp) {
     if ($state.GatewayIp) { Write-BootLine "       Gateway : $($state.GatewayIp)" -Color White }
     if ($state.DnsServer)  { Write-BootLine "       DNS     : $($state.DnsServer)" -Color White }
 } else {
-    # Step 3: No DHCP - prompt for static IP
+    # Step 3: No DHCP (or a static address was requested) - prompt for static IP, or use the given values
     Write-BootLine ''
-    Write-BootLine '  [WARN] No DHCP address detected.' -Color Yellow
-    Write-BootLine '  Enter static network configuration, or press Enter to skip.' -Color Yellow
-    Write-BootLine ''
-
-    $adapterName = Get-AdapterName
+    $adapterName = $AdapterName
+    if (-not $adapterName) { $adapterName = Get-AdapterName }
     $state.AdapterName = $adapterName
 
-    $ipInput   = Read-ValueWithDefault "  IP address"
-    $maskInput = Read-ValueWithDefault "  Subnet mask" -Default '255.255.255.0'
-    $gwInput   = Read-ValueWithDefault "  Default gateway"
-    $dnsInput  = Read-ValueWithDefault "  Primary DNS server"
+    if ($StaticIp) {
+        $ipInput = $StaticIp; $maskInput = $SubnetMask; $gwInput = $Gateway; $dnsInput = $Dns
+    } elseif ($NonInteractive) {
+        Write-BootLine '  [WARN] No DHCP address detected and no static address given (non-interactive).' -Color Yellow
+        $ipInput = ''; $maskInput = ''; $gwInput = ''; $dnsInput = ''
+    } else {
+        Write-BootLine '  [WARN] No DHCP address detected.' -Color Yellow
+        Write-BootLine '  Enter static network configuration, or press Enter to skip.' -Color Yellow
+        Write-BootLine ''
+        $ipInput   = Read-ValueWithDefault "  IP address"
+        $maskInput = Read-ValueWithDefault "  Subnet mask" -Default '255.255.255.0'
+        $gwInput   = Read-ValueWithDefault "  Default gateway"
+        $dnsInput  = Read-ValueWithDefault "  Primary DNS server"
+    }
 
     $inputOk = ($ipInput -and $gwInput -and (Test-Ipv4Address $ipInput) -and (Test-Ipv4Address $gwInput) -and (Test-SubnetMask $maskInput) -and (-not $dnsInput -or (Test-Ipv4Address $dnsInput)))
     if ($ipInput -and -not $inputOk) {

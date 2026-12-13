@@ -16,6 +16,24 @@
 
 or write the ISO with a UEFI-capable tool, then one-time boot from the USB device.
 
+## Unattended run (no console)
+
+A remote run through BMC virtual media has nobody at the console, so the image can run on its own. Build it with the unattended option
+([Build the ISO](build.md#unattended-image)) and the node, on boot:
+
+1. starts WinPE and Beacon without showing the menu;
+2. finds its own entry in the baked nodes list (management MAC address, else BIOS serial number) and applies that static address, with no prompt;
+3. runs the baked categories (default 1, 2, 4, 5; category 6 needs an interactive Azure sign-in and is not allowed);
+4. exports the results to the baked target, retrying three times;
+5. only after a successful export shuts down (default) or reboots.
+
+If the export fails, the node does not shut down: it stays up and shows the menu so the results (still in `X:\results\`) can be exported by hand.
+`X:\results\unattended-status.json` records the node matched, the result file, the export outcome and the final action.
+If no node in the list matches the machine, Beacon uses DHCP only and says so. A boot of an image built without the unattended option
+shows the menu as before; `Start-AzlBeacon.ps1 -Interactive` forces the menu on an unattended image.
+
+The unattended run tests the node's own network, which is the point of running Beacon on the node: a run from a management host does not do that.
+
 ## What happens at boot
 
 ```text
@@ -25,6 +43,8 @@ startnet.cmd               <- tries PowerShell 7 from X:\Tools, falls back to Wi
     Start-NetworkBootstrap <- DHCP detect, or a prompted static address (validated)
     Menu                   <- AD / Local Identity / Networking+Firewall / Full sweep / Arc / Export / Settings
 ```
+
+An unattended image skips the menu: see above.
 
 ## Network bootstrap
 

@@ -47,6 +47,26 @@ With `-InfrastructureFile` the build writes the image's `validation-config.json`
 > **Engagement config is copied into the image.** If `src/config/validation-config.json` exists it is baked in (it is gitignored).
 > Without it an example config is seeded and the menu collects real values at boot. Do not publish an ISO built with real site data.
 
+## Unattended image
+
+For a run with nobody at the console (BMC virtual media), bake the run into the image:
+
+```powershell
+.\src\Build-WinPEImage.ps1 -InfrastructureFile D:\azl\infrastructure.yml -Unattended -UnattendedExportTarget \\files.example.com\beacon
+```
+
+| Option | Meaning |
+|---|---|
+| `-Unattended` | Writes `config\unattended.json` into the image. Needs `-InfrastructureFile` (its `nodes[]` give each node its static address, with `networking.management` for mask, gateway and DNS) and `-UnattendedExportTarget` |
+| `-UnattendedCategories` | Default `1,2,4,5`. Category 6 (Arc, needs an Azure sign-in) is refused |
+| `-UnattendedExportTarget` | A USB drive letter (`E`), a UNC share, or an `https://` URL. No credentials are baked in: a share must accept the node without them |
+| `-UnattendedFinalAction` | `Shutdown` (default), `Reboot` or `None`, done only after a successful export |
+| `-UnattendedRedact` | Redact identifying values before the export |
+
+Each node needs a management MAC address or a serial number in `nodes[]` so it can tell which address is its own. The build stops before mounting
+anything when the list, the network or the target is unusable. The baked file holds node names, MAC addresses, serial numbers and management addresses:
+site data, so do not publish such an ISO. Without `-Unattended` the interactive menu stays the default. Run steps: [Boot and run](boot.md#unattended-run-no-console).
+
 ## What the build does
 
 | Step | Action |
