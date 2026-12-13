@@ -8,6 +8,11 @@ Beacon deliberately has **no drive check**: it validates the network, identity a
 
 Documentation: <https://azurelocal.cloud/azurelocal-beacon/>
 
+> [!WARNING]
+> **Status: the Beacon ISO has not yet been built and booted** (platform item azurelocal-beacon#5). The scripts are covered by unit tests
+> (Pester) that run without the ADK, but no image has been built with the ADK and no node or VM has booted one. Treat the build and boot steps below as the
+> intended procedure until [Build and first-boot verification](docs/getting-started/verify-build.md) has been run and recorded.
+
 ---
 
 ## What it does
@@ -24,6 +29,7 @@ categories of these 6, grounded in Microsoft Learn:
 | 5 | Environment Checker | `Invoke-AzStackHciConnectivityValidation` and `Invoke-AzStackHciNetworkValidation` (Microsoft's validators), failed checks itemised. Bundled `AzStackHci.EnvironmentChecker` 10.2605.0.2006: the latest on the PowerShell Gallery (checked 2026-11-24; Microsoft has published no newer build for 12.2611) |
 | 6 | Arc readiness | Device-code sign-in and Azure REST checks: resource providers, resource group, Arc roles, existing Arc machines. No Az modules, nothing stored |
 
+The menu is the default at boot; an image built with `-Unattended` runs its baked categories without a console instead.
 Results land in `X:\results\` on the WinPE RAM drive as JSON (schema: `docs/reference/results.schema.json`), a log and an HTML report.
 Export them from the menu (USB drive, SMB share or HTTPS) before reboot, optionally redacted.
 
@@ -98,8 +104,8 @@ default. **Check the bundle version before you rely on it:** the build records t
 ## Quick start
 
 > **First build?** Follow [docs/getting-started/verify-build.md](docs/getting-started/verify-build.md): install steps, expected output, a Hyper-V test and a bare-node
-> test, and a checklist to record the first boot in the repository. The ISO has to be built and boot-verified on a Windows host with the ADK;
-> it cannot be built in CI.
+> test, and a checklist to record the first boot in the repository. The ISO has **not yet been built and booted** (azurelocal-beacon#5); it has to be built
+> and boot-verified on a Windows host with the ADK, and it cannot be built in CI.
 
 ### 1. Check the repository
 
@@ -122,6 +128,9 @@ Invoke-Pester -Path .\tests                       # unit tests, no ADK needed
 
 # Pre-flight only
 .\src\Build-WinPEImage.ps1 -WhatIf
+
+# Unattended image for a run with nobody at the console (needs -InfrastructureFile; see docs/getting-started/build.md#unattended-image)
+.\src\Build-WinPEImage.ps1 -InfrastructureFile D:\azl\infrastructure.yml -Unattended -UnattendedExportTarget E
 ```
 
 Output: `src/output/azl-beacon-<version>-<yyyyMMdd>.iso` plus `.build-manifest.json` (ADK, PowerShell 7, module, driver and script versions and hashes, ISO hash).
@@ -135,7 +144,8 @@ Output: `src/output/azl-beacon-<version>-<yyyyMMdd>.iso` plus `.build-manifest.j
 ### 4. Copy the results off
 
 Menu option 8 copies the results to a USB drive, an SMB share or posts them over HTTPS, optionally redacted. Results contain
-IP addresses, DC and host names, the domain and the node serial number, so redact before sharing.
+IP addresses, DC and host names, the domain and the node serial number, so redact before sharing. An image built with `-Unattended` exports on its own
+and only then shuts down or reboots: [Boot and run](docs/getting-started/boot.md#unattended-run-no-console).
 
 ---
 
