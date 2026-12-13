@@ -13,6 +13,10 @@ validates the dependencies Microsoft documents for Azure Local. If it passes, yo
 
 There is deliberately **no drive check**: Beacon validates the network, identity and Azure side, not node storage.
 
+> [!WARNING]
+> **Status:** the ISO has not yet been built and booted (platform item azurelocal-beacon#5). The scripts are unit tested without the ADK; the build and boot
+> pages describe the intended procedure until [Build and first-boot verification](getting-started/verify-build.md) has been run.
+
 ---
 
 ## What it validates
@@ -51,20 +55,21 @@ cd azurelocal-beacon
 .\src\Build-WinPEImage.ps1
 ```
 
-Boot `src/output/azl-beacon-<version>-<date>.iso` from virtual media or USB. First build? Follow
+Boot `src/output/azl-beacon-<version>-<date>.iso` from virtual media or USB. For a run with nobody at the console, build with `-Unattended`
+([unattended image](getting-started/build.md#unattended-image)). First build? Follow
 [Build and first-boot verification](getting-started/verify-build.md). See a full run in the [Walkthrough](getting-started/walkthrough.md).
 
 ---
 
 ## Validation lifecycle
 
-| Stage | When | Tool |
+| Stage | When | Tooling |
 |---|---|---|
-| **1 - Pre-OS** | Before OS install, booting from the Beacon ISO | AzL Beacon (this tool) |
-| 2 - Post-OS | After OS install, before Arc registration | AzStackHci.EnvironmentChecker on each node |
-| 3 - Pre-deploy | After Arc registration | Azure portal environment checker |
-| 4 - Deployment | During the portal wizard | Built-in deployment validation |
-| 5 - Post-deploy | After deployment completes | Operational health checks |
+| **1 - Beacon (this tool)** | Before OS install, bare hardware | Custom sweep + Connectivity/Network validators + Arc REST checks |
+| 2 - Post-OS, pre-registration | After the Azure Local OS is on the nodes | `Invoke-AzStackHciHardwareValidation`, `Invoke-AzStackHciSoftwareValidation`, `azcmagent check` |
+| 3 - Pre-deployment | After AD prep | `Invoke-AzStackHciExternalActiveDirectoryValidation`, `Invoke-AzStackHciArcIntegrationValidation` |
+| 4 - Portal wizard | Nodes with answer file | `Invoke-AzStackHciNetworkValidation -DeployAnswerFile` |
+| 5 - Deployment | Cloud deployment | All validators re-run automatically |
 
 ---
 

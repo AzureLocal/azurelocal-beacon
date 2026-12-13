@@ -42,13 +42,16 @@ All drivers are signed (`.cat` catalog included), so no `/ForceUnsigned` flag is
 
 ## Supported models
 
+The drivers come from the Dell SBE for the 16G models below. Beacon has not been booted on any of them yet (the ISO has not been built and booted), so
+"listed" means the SBE targets the model, not that Beacon was verified on it.
+
 | Dell model | Notes |
 |---|---|
-| AX660 | Supported |
-| AX760 | Supported |
-| AX4510c | Supported |
-| AX4520c | Supported |
-| APEXMC variants | Supported |
+| AX660 | Listed |
+| AX760 | Listed |
+| AX4510c | Listed |
+| AX4520c | Listed |
+| APEXMC variants | Listed |
 
 ## Updating drivers
 

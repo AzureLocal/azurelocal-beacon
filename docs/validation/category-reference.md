@@ -1,6 +1,7 @@
 # Category reference
 
-Detail for the 6 categories in `Start-AzlValidation.ps1`. Parameters: `-Categories 1,2,4`, `-Region`, `-ProxyUrl`, `-ProxyBypass`,
+Detail for the 6 categories in `Start-AzlValidation.ps1`. Parameters: `-InfrastructureFile`, `-Plan`, `-ConfigPath`, `-ValidationConfigFile`, `-ResultsPath`,
+`-Categories 1,2,4`, `-Region`, `-ProxyUrl`, `-ProxyBypass`,
 `-ArcGatewayFqdn`, `-SkipEnvironmentChecker`, `-SkipArc`, `-Redact`, `-ExportTo`, `-ArcSubscriptionId`, `-ArcTenantId`, `-ArcResourceGroup`, `-ArcNodeNames`.
 Exit code: `0` no failure, `1` at least one `Fail`, `2` no checks ran.
 
