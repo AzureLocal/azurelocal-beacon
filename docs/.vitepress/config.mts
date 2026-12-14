@@ -22,6 +22,7 @@ const reference = [
   { text: 'Endpoint List', link: '/reference/endpoints' },
   { text: 'Environment Checker', link: '/reference/environment-checker' },
   { text: 'Results Schema', link: '/reference/results-schema' },
+  { text: 'Script Reference', link: '/reference/scripts' },
   { text: 'Glossary', link: '/reference/glossary' }
 ]
 
