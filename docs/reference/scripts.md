@@ -13,8 +13,8 @@ Builds the ISO (and optionally a USB stick) and its build manifest. Needs the Wi
 | `-PS7ZipPath`, `-PS7ZipSha256` | Use a local PowerShell 7 zip, verified against this hash, instead of downloading |
 | `-PS7Version` | The PowerShell 7 version to download |
 | `-AllowUnverifiedPS7` | Skip the SHA256 check (not recommended) |
-| `-Brand` | Branding text for the menu and report |
-| `-ConfigPath` | A folder with your own `validation-config.json` to bake in |
+| `-Brand` | One line of ASCII shown under the banner, for example your organisation name |
+| `-ConfigPath` | A folder of per-engagement config files copied into `\Tools\config` in the image |
 | `-InfrastructureFile` | Generate `validation-config.json` from an `infrastructure.yml` (needs `powershell-yaml`) |
 | `-Unattended`, `-UnattendedCategories`, `-UnattendedExportTarget`, `-UnattendedFinalAction`, `-UnattendedRedact` | Build an image that runs without a console; needs `-InfrastructureFile`. See [Build the ISO](../getting-started/build.md#unattended-image) |
 | `-ModulesPath` | Folder holding the vendored `AzStackHci.EnvironmentChecker`; default `tools/modules`. Run `scripts/Update-BeaconModules.ps1` first |
@@ -37,7 +37,7 @@ The validation engine; the menu calls it, and it can run on a host. `-Plan` prin
 | `-SkipEnvironmentChecker`, `-SkipArc` | Skip category 5 or 6 |
 | `-Region`, `-ProxyUrl`, `-ProxyBypass`, `-ArcGatewayFqdn` | Endpoint sweep settings |
 | `-ArcSubscriptionId`, `-ArcTenantId`, `-ArcResourceGroup`, `-ArcNodeNames` | Scope for the Arc readiness checks |
-| `-Redact` | Redact names, addresses and serial numbers in the output |
+| `-Redact` | Replace the domain, host names, serial numbers, GUIDs and IP addresses in the written results with tokens |
 | `-ExportTo` | Also copy or post the results: a drive letter, a UNC folder or an https URL |
 | `-PartialResultsPath` | Internal: write only the raw result list and exit, used when category 5 is delegated to Windows PowerShell 5.1 |
 
